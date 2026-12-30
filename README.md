@@ -112,10 +112,12 @@ Add or subtract preset amounts of time with one click.
 Set how much time each event type adds:
 - **Tier 1/2/3 Subs**: Minutes added per subscription tier
 - **Gifted Sub (each)**: Minutes per individual gifted sub
-- **Bits per 1 min**: How many bits equal 1 minute of time
+- **Bits per 1 min**: Cheers add time proportionally. At 100 bits per minute, 96 bits add 57.6 seconds.
 - **Currency per 1 min**: How much donation currency equals 1 minute
 
-Click **Save Configuration** to persist event rates and branding settings.
+Click **Save Rewards** to persist event rates and branding settings.
+
+**Target Time** adjusts the time added by subscriptions, gifted subs, and donations. Cheers always use the configured bits rate. The hard cap still applies to all rewards.
 
 ### Event Log
 Real-time feed showing all events that have added time. Use **Clear** to wipe the log (persisted history is removed from saved state).

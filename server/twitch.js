@@ -12,6 +12,10 @@ let reconnectTimeout = null;
 let keepaliveTimeout = null;
 let sessionId = null;
 
+// Twitch reuses the message ID on retries. Keep recent IDs across reconnects.
+const recentCheerIds = new Set();
+const MAX_RECENT_CHEER_IDS = 1000;
+
 function isTrustedTwitchReconnectUrl(value) {
   try {
     const parsed = new URL(value);
@@ -206,9 +210,8 @@ function applySubTime(config, timer, eventData, source, logLabel) {
 }
 
 // ── Process incoming events ───────────────────────────────────
-function handleEvent(state, timer, eventType, eventData) {
+function handleEvent(state, timer, eventType, eventData, messageId) {
   const config = state.config;
-  const adjustment = timer.getTimeAdjustment ? timer.getTimeAdjustment() : 1.0;
 
   switch (eventType) {
     case 'channel.subscribe': {
@@ -222,6 +225,7 @@ function handleEvent(state, timer, eventType, eventData) {
     }
 
     case 'channel.subscription.gift': {
+      const adjustment = timer.getTimeAdjustment ? timer.getTimeAdjustment() : 1.0;
       const total = eventData.total || 1;
       const userName = eventData.user_name || 'Anonymous';
       const tier = resolveTier(eventData);
@@ -243,23 +247,25 @@ function handleEvent(state, timer, eventType, eventData) {
     }
 
     case 'channel.cheer': {
-      const bits = eventData.bits || 0;
-      const userName = eventData.user_name || 'Anonymous';
-      const minutes = bits / config.bitsPerMinute;
+      const bits = Number(eventData.bits);
+      const rate = Number(config.bitsPerMinute);
+      if (bits <= 0 || rate <= 0) break;
 
-      if (minutes > 0) {
-        // Apply intelligent adjustment
-        const adjustedMinutes = minutes * adjustment;
-        const adjustedMs = Math.round(adjustedMinutes * 60 * 1000);
+      // Cheers always use the configured bits per minute, regardless of target progress.
+      const ms = Math.round(bits * 60_000 / rate);
+      if (!Number.isFinite(ms) || ms <= 0) break;
 
-        timer.addTime(
-          adjustedMs,
-          'Bits',
-          `${userName} cheered ${bits} bits${adjustment !== 1.0 ? ` [${adjustment.toFixed(2)}x]` : ''}`,
-          true
-        );
-        console.log(`[Twitch] ${userName} cheered ${bits} bits → +${adjustedMinutes.toFixed(1)}min (${adjustment.toFixed(2)}x)`);
+      if (messageId) {
+        if (recentCheerIds.has(messageId)) break;
+        recentCheerIds.add(messageId);
+        if (recentCheerIds.size > MAX_RECENT_CHEER_IDS) {
+          recentCheerIds.delete(recentCheerIds.values().next().value);
+        }
       }
+
+      const detail = `${eventData.user_name || 'Anonymous'} cheered ${bits} bits`;
+      const entry = timer.addTime(ms, 'Bits', detail, true);
+      if (entry) console.log(`[Twitch] ${detail} → +${entry.ms / 1000}s`);
       break;
     }
 
@@ -331,7 +337,7 @@ async function connectTwitch(state, timer, setStatus) {
       case 'notification': {
         const eventType = msg.metadata.subscription_type;
         const eventData = msg.payload.event;
-        handleEvent(state, timer, eventType, eventData);
+        handleEvent(state, timer, eventType, eventData, msg.metadata.message_id);
 
         // Reset keepalive on notifications too
         resetKeepalive(10, state, timer, setStatus);
