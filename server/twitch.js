@@ -12,6 +12,23 @@ let reconnectTimeout = null;
 let keepaliveTimeout = null;
 let sessionId = null;
 
+function isTrustedTwitchReconnectUrl(value) {
+  try {
+    const parsed = new URL(value);
+    const allowedHosts = new Set(['eventsub.wss.twitch.tv']);
+
+    if (parsed.protocol !== 'wss:') return false;
+    if (!allowedHosts.has(parsed.hostname)) return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.search || parsed.hash) return false;
+    if (parsed.pathname !== '/ws') return false;
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isAllowedReconnectUrl(value) {
   try {
     const parsed = new URL(value);
@@ -324,7 +341,7 @@ async function connectTwitch(state, timer, setStatus) {
       case 'session_reconnect': {
         const newUrl = msg.payload.session.reconnect_url;
         console.log('[Twitch] Reconnect requested. New URL:', newUrl);
-        if (!isAllowedReconnectUrl(newUrl)) {
+        if (!isAllowedReconnectUrl(newUrl) || !isTrustedTwitchReconnectUrl(newUrl)) {
           console.warn('[Twitch] Ignoring reconnect with untrusted URL:', newUrl);
           break;
         }
