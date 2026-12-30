@@ -351,9 +351,30 @@ async function connectTwitch(state, timer, setStatus) {
           console.warn('[Twitch] Ignoring reconnect with untrusted URL:', newUrl);
           break;
         }
+
+        let parsedReconnectUrl;
+        try {
+          parsedReconnectUrl = new URL(newUrl);
+        } catch {
+          console.warn('[Twitch] Ignoring reconnect with invalid URL:', newUrl);
+          break;
+        }
+
+        if (
+          parsedReconnectUrl.protocol !== 'wss:' ||
+          parsedReconnectUrl.hostname !== 'eventsub.wss.twitch.tv' ||
+          parsedReconnectUrl.username ||
+          parsedReconnectUrl.password
+        ) {
+          console.warn('[Twitch] Ignoring reconnect with disallowed URL:', newUrl);
+          break;
+        }
+
+        const safeReconnectUrl = parsedReconnectUrl.toString();
+
         // Connect to new URL before closing old one
         const oldWs = ws;
-        ws = new WebSocket(newUrl);
+        ws = new WebSocket(safeReconnectUrl);
         ws.on('open', () => {
           oldWs.close();
         });
